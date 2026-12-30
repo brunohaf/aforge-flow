@@ -28,50 +28,28 @@ classifiers = [
 ]
 
 dependencies = [
-    # 2.0.76 is the version RembgModel names are validated against (config.py).
     "rembg[gpu]>=2.0.76",
-    "opencv-python>=4.8.0",
     "pillow>=10.0.0",
     "numpy>=1.24.0",
-    "torch>=2.0.0",
-    "torchvision>=0.15.0",
+    "torch>=2.0.0",  # also supplies the CUDA/cuDNN libraries onnxruntime-gpu loads
     "click>=8.1.0",
-    "pydantic>=2.0.0",
-    "python-dotenv>=1.0.0",
     "tqdm>=4.65.0",
-    "structlog>=23.1.0",
-    "psutil>=5.9",
-    # Lazily imported by background_removal.py (edge refinement / alpha matting).
-    "scipy>=1.10",
-    "pymatting>=1.1",
 ]
 
 [project.optional-dependencies]
+classify = [
+    # >=5.10 clears PYSEC-2026-2288/2289/3929 (RCE, path traversal). <6 until the next
+    # major is validated with `make tests-gpu`.
+    "transformers>=5.10,<6",
+    "torchvision>=0.15.0",  # image processors
+    "accelerate>=0.30.0",
+    "bitsandbytes>=0.43.0; platform_system == 'Linux'",  # optional 4-bit VLM loading
+]
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
-    "black>=23.7.0",
     "ruff>=0.15",
     "mypy>=1.4.0",
-    "pytest-asyncio>=0.21.0",
-    "httpx2>=2.13",  # starlette.testclient backend (web API tests)
-]
-video = [
-    "ffmpeg-python>=0.2.0",
-    "av>=10.0.0",
-]
-web = [
-    "fastapi>=0.110.0",
-    "uvicorn[standard]>=0.27.0",
-    "python-multipart>=0.0.9",  # required for file uploads
-]
-classify = [
-    # >=5.10 clears PYSEC-2026-2288/2289/3929 (RCE, path traversal); 5.x renamed
-    # `torch_dtype` to `dtype`. <6 until the next major is validated with `make tests-gpu`.
-    "transformers>=5.10,<6",
-    "accelerate>=0.30.0",
-    # Optional: 4-bit VLM fallback on CUDA. Safe to omit (falls back to fp16).
-    "bitsandbytes>=0.43.0; platform_system == 'Linux'",
 ]
 
 [project.urls]
@@ -83,45 +61,27 @@ Changelog = "https://github.com/brunohaf/aforge-flow/blob/main/CHANGELOG.md"
 [project.scripts]
 aforge = "aforge_flow.cli:main"
 
-# uv: install CUDA builds of PyTorch on Windows/Linux (PyPI ships CPU-only
-# torch wheels for Windows). cu126 is used for the widest NVIDIA driver support.
-# macOS falls through to the default PyPI wheels. Applies to `uv sync`/`uv lock`.
+# CUDA builds of PyTorch on Windows/Linux (PyPI ships CPU-only wheels for Windows). The CUDA
+# major must match the one onnxruntime-gpu is built for, or background removal loses the GPU.
 [[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu126", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
-torchvision = [{ index = "pytorch-cu126", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 
 # Version comes from the latest vX.Y.Z git tag (created by the release workflow).
 [tool.setuptools_scm]
 fallback_version = "0.1.0"
 
 [tool.setuptools]
-packages = ["aforge_flow", "aforge_flow.processors", "aforge_flow.utils", "aforge_flow.web", "aforge_flow.web.routes"]
+packages = ["aforge_flow"]
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
 aforge_flow = ["creature_names.json"]
-
-[tool.black]
-line-length = 100
-target-version = ["py311", "py312"]
-include = '\.pyi?$'
-extend-exclude = '''
-/(
-  \.eggs
-  | \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
-  | build
-  | dist
-)/
-'''
 
 [tool.ruff]
 line-length = 100
@@ -132,21 +92,19 @@ exclude = [".git", "__pycache__", "dist", "build"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
 ignore = [
-    "E501",   # line length is black's job
-    "UP042",  # StrEnum changes str() of the public enums
+    "E501",  # line length is the formatter's job
 ]
 
 [tool.ruff.lint.isort]
 known-first-party = ["aforge_flow"]
 
 [tool.bandit]
-exclude_dirs = ["tests", ".venv", "web/node_modules", "build", "dist"]
+exclude_dirs = ["tests", ".venv", "build", "dist"]
 
 [tool.mypy]
 python_version = "3.11"
-warn_return_any = true
 warn_unused_configs = true
-disallow_untyped_defs = false
+disallow_untyped_defs = true
 ignore_missing_imports = true
 
 [tool.coverage.run]
@@ -159,10 +117,8 @@ show_missing = true
 skip_covered = true
 # Adapters that load real model weights; exercised by the `gpu`-marked tests instead.
 exclude_also = [
-    "class _BlipBackend",
-    "class _QwenBackend",
-    "class ClipEncoder",
-    "class QwenVLClassifier",
+    "class VisionModel",
+    "class SiglipEncoder",
     "if __name__ == .__main__.:",
 ]
 

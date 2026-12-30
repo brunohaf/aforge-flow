@@ -1,5 +1,4 @@
 {
-  "_comment": "Reference vocabulary of canonical D&D-style creature names, grouped by the 14 official creature types (see taxonomy.CREATURE_CATEGORY_PROMPTS). Used as a soft hint for the Qwen caption backend so generated filenames prefer real monster-manual names over invented ones. Names are already slug-formatted (lowercase, hyphenated); edit freely to taste. Keys MUST match the canonical creature-category labels.",
   "Aberration": [
     "mind-flayer", "beholder", "gibbering-mouther", "aboleth", "chuul",
     "otyugh", "grell", "cloaker", "nothic", "flumph", "intellect-devourer"
