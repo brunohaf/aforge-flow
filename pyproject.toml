@@ -38,9 +38,9 @@ dependencies = [
 
 [project.optional-dependencies]
 classify = [
-    # >=5.10 clears PYSEC-2026-2288/2289/3929 (RCE, path traversal). <6 until the next
-    # major is validated with `make tests-gpu`.
-    "transformers>=5.10,<6",
+    # >=5.25 clears CVE-2026-145808. <6 until the next major is validated with
+    # `make tests-gpu`.
+    "transformers>=5.25,<6",
     "torchvision>=0.15.0",  # image processors
     "accelerate>=0.30.0",
     "bitsandbytes>=0.43.0; platform_system == 'Linux'",  # optional 4-bit VLM loading

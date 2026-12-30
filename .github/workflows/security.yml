@@ -40,7 +40,10 @@ jobs:
         with:
           python-version: "3.11"
       - run: uv export --frozen --all-extras --no-emit-project --no-hashes -o requirements-audit.txt
-      - run: uvx pip-audit -r requirements-audit.txt --no-deps --disable-pip --progress-spinner off
+      # CVE-2026-137940 has no fix yet. It needs ImageMath integer division, which nothing here uses.
+      - run: >-
+          uvx pip-audit -r requirements-audit.txt --no-deps --disable-pip --progress-spinner off
+          --ignore-vuln CVE-2026-137940
 
   gitleaks:
     name: gitleaks

@@ -63,7 +63,11 @@ class VisionModel:
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
 
-        options: dict[str, Any] = {"revision": HF_REVISIONS[VISION_MODEL]}
+        # Hub kernels are remote code that HF_REVISIONS does not pin.
+        options: dict[str, Any] = {
+            "revision": HF_REVISIONS[VISION_MODEL],
+            "use_kernels": False,
+        }
         if torch_device(self._use_gpu) == "cuda":
             options |= {"dtype": torch.float16, "device_map": "auto"}
             if importlib.util.find_spec("bitsandbytes"):

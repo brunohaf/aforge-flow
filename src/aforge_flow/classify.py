@@ -44,7 +44,9 @@ class SiglipEncoder:
         revision = HF_REVISIONS[SIGLIP_MODEL]
         dtype = torch.float16 if device == "cuda" else torch.float32
         self._processor: Any = AutoProcessor.from_pretrained(SIGLIP_MODEL, revision=revision)
-        self._model: Any = AutoModel.from_pretrained(SIGLIP_MODEL, revision=revision, dtype=dtype)
+        self._model: Any = AutoModel.from_pretrained(
+            SIGLIP_MODEL, revision=revision, dtype=dtype, use_kernels=False
+        )
         self._model.to(device).eval()
 
     def encode_image(self, image: Image.Image) -> np.ndarray:
