@@ -154,10 +154,12 @@ def test_ffmpeg_error_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         optimize.optimize(config, tmp_path / "clip.avi")
 
 
-def test_has_encoder_reads_ffmpeg_output(monkeypatch: pytest.MonkeyPatch) -> None:
-    listing = subprocess.CompletedProcess([], 0, " V..... av1_nvenc  NVIDIA AV1", "")
-    monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: listing)
+@pytest.mark.parametrize(("exit_code", "usable"), [(0, True), (1, False)])
+def test_has_encoder_needs_a_successful_test_encode(
+    monkeypatch: pytest.MonkeyPatch, exit_code: int, usable: bool
+) -> None:
+    result = subprocess.CompletedProcess([], exit_code)
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: result)
 
-    # __wrapped__ skips the cache, so the fake listing does not leak into other tests.
-    assert optimize.has_encoder.__wrapped__("av1_nvenc")
-    assert not optimize.has_encoder.__wrapped__("hevc_nvenc")
+    # __wrapped__ skips the cache, so the fake result does not leak into other tests.
+    assert optimize.has_encoder.__wrapped__("av1_nvenc") is usable

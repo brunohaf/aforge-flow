@@ -75,8 +75,11 @@ def video_options(config: Config) -> list[str]:
 
 @cache
 def has_encoder(name: str) -> bool:
-    """Return whether the installed FFmpeg was built with encoder *name*."""
-    result = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=15
-    )
-    return name in result.stdout
+    """Return whether FFmpeg can encode with *name* on this machine.
+
+    Encodes one blank frame, because ``ffmpeg -encoders`` also lists NVENC encoders that the
+    GPU does not support (AV1 needs an RTX 40 or newer).
+    """
+    source = "-f lavfi -i color=size=256x256:rate=1 -frames:v 1"
+    command = f"ffmpeg -loglevel error {source} -c:v {name} -f null -".split()
+    return subprocess.run(command, capture_output=True, timeout=30).returncode == 0
