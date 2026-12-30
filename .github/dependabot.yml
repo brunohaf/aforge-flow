@@ -9,16 +9,7 @@ updates:
       ml-stack:
         patterns: ["torch", "torchvision", "transformers", "accelerate", "rembg*", "onnxruntime*"]
       dev-tools:
-        patterns: ["pytest*", "black", "ruff", "mypy", "httpx2"]
-
-  - package-ecosystem: npm
-    directory: /web
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    groups:
-      frontend:
-        patterns: ["*"]
+        patterns: ["pytest*", "ruff", "mypy"]
 
   - package-ecosystem: github-actions
     directory: /

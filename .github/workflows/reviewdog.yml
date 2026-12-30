@@ -25,25 +25,8 @@ jobs:
           REPORTER: ${{ github.event_name == 'pull_request' && 'github-pr-review' || 'github-check' }}
         run: |
           ruff_version=$(uv export --frozen --extra dev --no-hashes | sed -n 's/^ruff==\([^ ;]*\).*/\1/p')
-          uvx "ruff@${ruff_version}" check --output-format rdjson src tests scripts benchmarks \
+          uvx "ruff@${ruff_version}" check --output-format rdjson src tests \
             | reviewdog -f=rdjson -name=ruff -reporter="$REPORTER" -level=warning -fail-level=any
-
-  black:
-    name: runner / black (suggestions)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-        with:
-          python-version: "3.11"
-      - run: |
-          black_version=$(uv export --frozen --extra dev --no-hashes | sed -n 's/^black==\([^ ;]*\).*/\1/p')
-          uvx "black@${black_version}" src tests scripts benchmarks
-      - uses: reviewdog/action-suggester@ac5ce6d94e35c00530447dc63c271e38e4fd36c6 # v1
-        with:
-          tool_name: black
-          fail_level: any
 
   actionlint:
     name: runner / actionlint
@@ -66,6 +49,4 @@ jobs:
           reporter: github-check
           level: warning
           locale: "US"
-          exclude: |
-            ./web/package-lock.json
-            ./uv.lock
+          exclude: ./uv.lock

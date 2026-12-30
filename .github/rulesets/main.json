@@ -31,7 +31,6 @@
           { "context": "runner / ruff" },
           { "context": "runner / actionlint" },
           { "context": "analyze (python)" },
-          { "context": "analyze (javascript-typescript)" },
           { "context": "analyze (actions)" }
         ]
       }

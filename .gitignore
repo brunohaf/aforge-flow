@@ -57,13 +57,9 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Frontend
-node_modules/
-
 # aforge working data (anchored so docs/assets/ stays tracked)
 /assets/
 /output/
-/.uploads/
 *_nobg.*
 *_optimized.*
 *.classification.json

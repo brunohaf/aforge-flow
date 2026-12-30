@@ -26,5 +26,5 @@ jobs:
           enable-cache: true
           python-version: "3.11"
       - run: uv lock --check
-      - run: make deps-install EXTRAS="--extra dev --extra web --extra classify"
+      - run: make deps-install
       - run: make check ARGS="-p no:cacheprovider"
