@@ -8,7 +8,6 @@ Thanks for your interest in aforge-flow. Issues and pull requests are welcome.
 git clone https://github.com/brunohaf/aforge-flow.git
 cd aforge-flow
 make deps-install      # uv sync --frozen --all-extras
-make doctor
 ```
 
 You need [uv](https://docs.astral.sh/uv/). GNU make and [direnv](https://direnv.net) are optional.
@@ -20,7 +19,7 @@ You need [uv](https://docs.astral.sh/uv/). GNU make and [direnv](https://direnv.
 3. Add or update tests. `make tests` must pass on CPU without downloading models.
    Fake heavy models at the inference boundary (see `tests/conftest.py`).
    Put real-model tests behind `@pytest.mark.gpu`.
-4. Run `make check` (lint, format check, tests with 85% coverage) before opening the PR.
+4. Run `make check` (lint, format check, mypy, tests with 85% coverage) before opening the PR.
    Resolve every review thread; the branch ruleset blocks merging otherwise.
 5. Use [Conventional Commits](https://www.conventionalcommits.org/) messages:
    `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`.
@@ -38,6 +37,15 @@ change them, run `uv lock` and commit both files. CI fails if `uv lock --check` 
 
 ## Adding a profile
 
-Profiles are plain data in `src/aforge_flow/profiles.py`. Add an entry to
-`PROFILES` whose `defaults` keys are `process` parameter names, then add a test
-in `tests/test_workflows.py`.
+Add an entry to `PROFILES` in `src/aforge_flow/cli.py`, whose keys are `process` parameter names, and
+a case to `test_explicit_flags_beat_the_profile` in `tests/test_cli.py`.
+
+## Branch ruleset
+
+`.github/rulesets/main.json` lists the checks a PR needs. GitHub does not read it by itself, so apply
+it again after you change it:
+
+```bash
+gh api repos/{owner}/{repo}/rulesets --jq '.[] | "\(.id) \(.name)"'
+gh api -X PUT repos/{owner}/{repo}/rulesets/<id> --input .github/rulesets/main.json
+```

@@ -14,4 +14,4 @@ aforge ...
 
 **What you expected**
 
-**Environment**: output of `make doctor` (or OS, Python, GPU/driver, `aforge -V`)
+**Environment**: OS, GPU and driver (`nvidia-smi`), `aforge -V`, `ffmpeg -version` for video

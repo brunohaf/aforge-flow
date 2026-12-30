@@ -20,321 +20,141 @@
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> •
   <a href="#installation">Installation</a> •
-  <a href="#quick-start">Quick start</a> •
-  <a href="#profiles">Tabletop profile</a> •
-  <a href="#make-targets">Make targets</a> •
+  <a href="#usage">Usage</a> •
   <a href="#background-removal-models">Models</a> •
   <a href="#classification">Classification</a> •
-  <a href="#web-ui-work-in-progress">Web UI</a> •
   <a href="#development">Development</a>
 </p>
 
 ## Features
 
-Background removal uses a different segmentation model per asset category:
-BRIA RMBG-2.0 for figures, BiRefNet-DIS for single objects and BiRefNet-Portrait
-for faces and hair. It runs on rembg and ONNX Runtime and writes clean alpha PNGs.
-When the GPU runs out of memory, it rebuilds the session, then falls back to CPU.
+- **Background removal** with a segmentation model picked by subject: BRIA RMBG-2.0 for figures,
+  BiRefNet-DIS for single objects, BiRefNet-Portrait for faces and hair.
+- **Optimization** of images to WebP, PNG or JPEG, and of video to WebM, MP4 or MKV.
+- **Renaming** that keeps meaningful names (`Brain in a Jar.png` becomes `brain-jar-1.png`) and asks
+  Qwen2.5-VL about the rest, such as numeric IDs and hashes.
+- **Classification** into the 14 D&D creature types with SigLIP 2, from the image content alone.
 
-Media optimization converts images to WebP, PNG or JPEG, and video to WebM
-(AV1 NVENC on a capable GPU, VP9 otherwise), MP4 or MKV. PNG output is always
-pixel-exact, transparency included.
-
-Renaming keeps a file's real name as a slug, so `Brain in a Jar.png` becomes
-`brain-jar-1.png`. Only junk names, such as numeric IDs and hashes, go to a
-captioning model (Qwen2.5-VL or BLIP). Near-duplicate pictures share one slug.
-
-Zero-shot classification tags artwork with the 14 D&D creature types from the
-image content alone, using a CLIP-family encoder (SigLIP 2 by default). Embeddings
-are cached, so re-runs do no GPU work. An optional VLM looks only at the
-low-confidence cases.
-
-For large batches, aforge mirrors the input folder structure, skips duplicates and
-existing outputs, and writes structured logs. `aforge recommend` and `--auto-tune`
-pick `--workers` and GPU or CPU for your machine.
+Every command reads the input folder recursively and mirrors its structure in the output folder. It
+processes byte-identical files once and skips outputs that already exist. One bad file does not stop
+the rest, but the exit code is then 1.
 
 ## Installation
 
-### Prerequisites
-
-| Tool                                                          | Needed for                                                                            |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/) | Required. Python 3.11, virtualenv and dependencies                                    |
-| GNU make                                                      | Optional. Shortcut targets (on Windows: `scoop install make` or `choco install make`) |
-| [FFmpeg](https://ffmpeg.org/download.html)                    | Video only                                                                            |
-| NVIDIA driver                                                 | Optional. GPU acceleration; everything also runs on CPU                               |
-| [direnv](https://direnv.net)                                  | Optional. Activates `.venv` automatically when you `cd` into the repo                 |
-
-### Install
+| Tool                                                          | Needed for                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------- |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) | Required. Installs Python 3.11 and the dependencies     |
+| [FFmpeg](https://ffmpeg.org/download.html)                    | Video only                                              |
+| NVIDIA driver with CUDA 13 support                            | Optional. Without it, everything runs on the CPU        |
+| GNU make, [direnv](https://direnv.net)                        | Optional. Development shortcuts and `.venv` activation  |
 
 ```bash
 git clone https://github.com/brunohaf/aforge-flow.git
 cd aforge-flow
-make deps-install        # = uv sync --frozen --all-extras
-make doctor              # checks uv / ffmpeg / GPU driver and the torch build
+uv sync --frozen --all-extras
+uv run aforge --help
 ```
 
-On Windows and Linux, uv installs CUDA 12.6 PyTorch wheels from the
-PyTorch index (see `[tool.uv.sources]` in `pyproject.toml`). PyPI only ships CPU
-builds for Windows.
+Background removal and optimization work without extras. The `classify` extra adds classification
+and the captioning that `rename` uses for junk names. The `dev` extra adds the test and lint tools.
 
-`make deps-install-core` installs only the core and dev dependencies. To pick
-extras yourself, run `uv sync --extra web --extra classify`.
+On Windows and Linux, uv installs CUDA 13 builds of PyTorch (see `[tool.uv.sources]` in
+`pyproject.toml`). Models are downloaded on first use.
 
-| Extra      | Adds                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------- |
-| `classify` | Creature classification and Qwen captioning (`transformers`, `accelerate`, `bitsandbytes` on Linux) |
-| `web`      | Local web UI (`fastapi`, `uvicorn`)                                                                 |
-| `video`    | `ffmpeg-python`, `av`                                                                               |
-| `dev`      | pytest, ruff, black, mypy                                                                           |
+## Usage
 
-### Activate the environment
-
-| Option              | Command                                                            |
-| ------------------- | ------------------------------------------------------------------ |
-| direnv (automatic)  | `make direnv` once; after that `cd aforge-flow` activates `.venv`  |
-| Manual (bash/zsh)   | `source .venv/bin/activate`                                        |
-| Manual (PowerShell) | `.\.venv\Scripts\Activate.ps1`                                     |
-| No activation       | `uv run aforge ...` or the `make` targets                          |
-
-pip still works if you don't use uv: `python -m venv .venv && pip install -e ".[classify,web]"`.
-It installs PyPI's torch, which is CPU-only on Windows.
-
-## Quick start
-
-Put your files in `assets/` (the default input). Results go to `output/`.
+The default input is `assets/` and the default output is `output/`.
 
 ```bash
-make dirs                                  # creates assets/ and output/
-make optimize-lossless                     # pixel-exact PNG recompression, keeps transparency
-make remove-bg CATEGORY=item               # transparent PNGs using the item model
-make process                               # background removal + WebP
-make tabletop                              # + creature classification + meaningful names
+aforge process                                 # remove backgrounds, then convert to WebP
+aforge process --profile tabletop              # the same, plus --rename and --classify
+aforge remove-background --category item       # transparent PNGs, using the item model
+aforge optimize --image-format png             # pixel-exact PNG recompression
+aforge optimize -i videos --video-format mp4
+aforge rename -i art -o named                  # copies with meaningful names
+aforge classify --vlm-fallback                 # writes <image>.classification.json
 ```
 
-The same commands without make:
+Run `aforge <command> --help` for every option. Flags you pass always win over the profile, so
+`--profile tabletop --no-classify` renames without classifying.
 
-```bash
-aforge optimize -i assets -o output --image-format png --compression lossless
-aforge remove-background -i assets -o output --category item
-aforge process -i assets -o output --image-format webp
-aforge process -i assets -o output --profile tabletop
-aforge rename -i assets -o output            # meaningful names only
-aforge classify -i assets --vlm-fallback     # writes <image>.classification.json
-aforge recommend -i assets                   # suggested --workers / --gpu for this machine
-```
+| Command             | Output                                                                  |
+| ------------------- | ----------------------------------------------------------------------- |
+| `process`           | `output/<subdir>/<name>_nobg_optimized.<ext>`, and the `_nobg.png` file |
+| `remove-background` | `output/<subdir>/<name>_nobg.png`                                       |
+| `optimize`          | `output/<subdir>/<name>_optimized.<ext>`                                |
+| `rename`            | `output/<subdir>/<slug>-<n>.<ext>`                                      |
+| `classify`          | `<image>.classification.json`, next to the image                        |
 
-Run `aforge -h` or `aforge <command> -h` to see every option. `go` and `pipe` are aliases
-for `process`, `optimize-media` for `optimize`, and `rename` for `caption-rename`.
+### Compression
 
-### Output naming
+`--compression` is `lossless`, `high_quality`, `balanced` (default) or `aggressive`. PNG output is
+pixel-exact at every level. WebP, JPEG and video are lossy at every level, including `lossless`.
 
-| Step                | Output                                                         |
-| ------------------- | -------------------------------------------------------------- |
-| `optimize`          | `output/<subdir>/<name>_optimized.<ext>`                       |
-| `remove-background` | `output/<subdir>/<name>_nobg.png`                              |
-| `caption-rename`    | `output/<subdir>/<slug>-<n>.<ext>` (e.g. `balhannoth-1.png`)   |
-| `classify`          | `<input>.classification.json` sidecar, next to the input image |
-
-### Compression levels
-
-| `--compression`                            | PNG                                       | WebP / JPEG                                                    |
-| ------------------------------------------ | ----------------------------------------- | -------------------------------------------------------------- |
-| `lossless`                                 | Lossless (strongest deflate)              | Quality 95, still lossy (see [Known issues](#known-issues))    |
-| `high_quality` / `balanced` / `aggressive` | Lossless (Pillow ignores quality for PNG) | Lower quality, smaller files                                   |
-
-## Profiles
-
-A profile is a named set of option defaults for one use case. Flags you pass
-explicitly still win, wherever they appear on the command line.
-
-| Profile    | What it turns on                                                                                                       |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `default`  | Background removal + media optimization                                                                                |
-| `tabletop` | Adds D&D creature classification (`--classify`) and creature-aware naming (`--caption-rename`) for RPG / VTT libraries |
-
-```bash
-aforge process --profile tabletop                 # classify + rename on
-aforge process --profile tabletop --no-classify   # profile, minus classification
-```
-
-Profiles live in [`src/aforge_flow/profiles.py`](src/aforge_flow/profiles.py).
-To add one, add an entry to `PROFILES`.
-
-## Make targets
-
-Run `make` (or `make help`) to list every target. Variables can be overridden on
-the command line, for example `make process IN=art OUT=web IMAGE_FORMAT=png DEVICE=--cpu`.
-
-| Group    | Targets                                                                                                                              |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Setup    | `help` · `doctor` · `deps-install` · `deps-install-core` · `deps-update` · `direnv` · `protect-main` · `dirs`                        |
-| Pipeline | `optimize` · `optimize-lossless` · `remove-bg` · `process` · `tabletop` · `rename` · `classify` · `recommend` · `info` · `benchmark` |
-| Web UI   | `ui` · `web` · `web-ui-install` · `web-ui-build` · `web-ui-dev`                                                                      |
-| Quality  | `tests` · `tests-gpu` · `coverage` · `lint` · `format` · `format-check` · `typecheck` · `check`                                      |
-| Cleanup  | `clean` · `clean-output` · `distclean`                                                                                               |
-
-| Variable                        | Default             | Meaning                                              |
-| ------------------------------- | ------------------- | ---------------------------------------------------- |
-| `IN` / `OUT`                    | `assets` / `output` | Input and output folders                             |
-| `IMAGE_FORMAT` / `VIDEO_FORMAT` | `webp` / `webm`     | Target formats                                       |
-| `COMPRESSION`                   | `balanced`          | `lossless`, `high_quality`, `balanced`, `aggressive` |
-| `CATEGORY`                      | `general`           | Model routing, see below                             |
-| `DEVICE`                        | `--gpu`             | `--gpu` or `--cpu`                                   |
-| `ARGS`                          | (empty)             | Extra flags passed through to `aforge` or `pytest`   |
-| `EXTRAS`                        | `--all-extras`      | What `deps-install` installs                         |
-
-Recipes are plain commands, so they work under both `sh` and `cmd.exe`.
-Filesystem helpers live in [`scripts/make_helpers.py`](scripts/make_helpers.py).
+WebM uses AV1 on GPUs that can encode it (RTX 40 and newer) and VP9 on the CPU otherwise. MP4 and
+MKV use H.264 on the CPU.
 
 ## Background removal models
 
-`--category` picks the model ([`MODEL_BY_CATEGORY`](src/aforge_flow/config.py)):
+| `--category`                                          | Model               | Typical content                      |
+| ----------------------------------------------------- | ------------------- | ------------------------------------ |
+| `general` (default), `humanoid`, `creature`, `spirit`, `token` | `bria-rmbg` | Figures, creatures, mixed content   |
+| `item`                                                | `birefnet-dis`      | Weapons, potions, props              |
+| `portrait`                                            | `birefnet-portrait` | Faces and hair                       |
 
-| Category   | Model               | Typical content                                |
-| ---------- | ------------------- | ---------------------------------------------- |
-| `humanoid` | `bria-rmbg`         | Humans, elves, goblins, humanoid creatures     |
-| `creature` | `bria-rmbg`         | Dragons, beasts, fiends, aberrations           |
-| `spirit`   | `bria-rmbg`         | Ghosts, translucent and spectral entities      |
-| `item`     | `birefnet-dis`      | Weapons, armor, potions, props: single objects |
-| `portrait` | `birefnet-portrait` | Character portraits, faces, hair               |
-| `token`    | `bria-rmbg`         | VTT tokens                                     |
-| `general`  | `bria-rmbg`         | Mixed or unknown content                       |
+`--model` overrides the category; `aforge remove-background --help` lists the choices. When the GPU
+runs out of memory, aforge rebuilds the session once, then processes that image on the CPU.
 
-Override the routing with `--model <name>`. Other models in `RembgModel` (validated against rembg 2.0.76):
-`birefnet-general`, `birefnet-general-lite`, `birefnet-hrsod`, `birefnet-cod`,
-`birefnet-massive`, `isnet-general-use`, `isnet-anime`, `u2net`, `u2netp`,
-`u2net_human_seg`, `u2net_cloth_seg`, `silueta`, `sam`.
-
-BiRefNet and BRIA run at a fixed 1024² internally. On out-of-memory the GPU session is rebuilt, and
-if that still fails the image is processed on CPU. Output quality is the same; it is only slower.
+RMBG-2.0 (`bria-rmbg`) is licensed [CC BY-NC 4.0](https://huggingface.co/briaai/RMBG-2.0):
+commercial use needs an agreement with BRIA.
 
 ## Classification
 
-Requires the `classify` extra. The classifier uses only the image content.
-File names, folders and metadata are never consulted. Each asset gets two labels:
-
-- Asset type: `Portrait` or `Token`
-- Creature category, one of the 14 D&D types: Aberration, Beast, Celestial,
-  Construct, Dragon, Elemental, Fey, Fiend, Giant, Humanoid, Monstrosity, Ooze, Plant, Undead
-
-Each image is embedded once and matched against prompt-engineered text prototypes
-([`taxonomy.py`](src/aforge_flow/taxonomy.py)). The result is written as a sidecar:
+Each image gets an asset type (`Portrait` or `Token`) and one of the 14 creature types:
 
 ```json
 {
   "asset_type": "Token",
-  "asset_type_raw": "...",
-  "asset_type_confidence": 0.91,
   "category": "Undead",
   "confidence": 0.93,
-  "category_margin": 0.41,
-  "asset_type_margin": 0.37,
+  "model": "siglip2",
   "source": "clip"
 }
 ```
 
-| `--clip-model` | VRAM    | Notes                                               |
-| -------------- | ------- | --------------------------------------------------- |
-| `siglip2`      | ~1.5 GB | Default. Recommended for fantasy art                |
-| `siglip`       | ~1.3 GB | Use when SigLIP 2 weights are unavailable           |
-| `clip`         | ~1.2 GB | OpenAI CLIP ViT-L/14 baseline                       |
-| `metaclip2`    | 2–4 GB  | More accuracy when you have VRAM to spare           |
-
-A result is accepted when it scores at or above the threshold (default `0.85`) and
-beats the runner-up by a clear margin (top-1 minus top-2). Otherwise, `--vlm-fallback`
-sends that image to Qwen2.5-VL (`source: "vlm"`).
-
-A batched pre-pass embeds every image once into
-`.cache/clip_embeddings.sqlite`. Benchmark with `make benchmark IN=assets` or
-`python benchmarks/benchmark_classifier.py eval --labels val.csv --threshold 0.85`.
-
-## Hardware-aware tuning
-
-```bash
-aforge recommend -i assets --video-format webm   # inspect + suggest (add --json, --full-pipeline)
-aforge optimize -i assets -o output --auto-tune  # apply the suggestion automatically
-```
-
-What the recommender takes into account:
-
-- GPU video encoding goes through one NVENC block, so it keeps the worker count low.
-- CPU encoders are already multithreaded, so it prefers fewer workers with more threads each.
-- Worker counts are capped by free RAM, and by free VRAM when running the full pipeline.
-
-## Web UI (work in progress)
-
-The local browser UI lets you browse and upload assets, set options, watch progress live and
-download results. **It is under active development and will be refactored**, so expect changes.
-
-```bash
-make ui                  # npm ci + build + serve on http://127.0.0.1:8000
-make web                 # API only (serves web/dist if it was built)
-make web-ui-dev          # Vite hot-reload dev server (run `make web` alongside)
-```
-
-The server binds to `127.0.0.1` by default and has no authentication. It only accepts loopback
-`Host`/`Origin` headers, and it serves only media files from inside `--root`.
-Details: [`web/README.md`](web/README.md).
+A result is uncertain when its confidence is below `--confidence-threshold` (0.85) or its lead over
+the runner-up is below 0.10. With `--vlm-fallback`, Qwen2.5-VL decides those (`"source": "vlm"`).
+The class descriptions are in [`taxonomy.py`](src/aforge_flow/taxonomy.py).
 
 ## Development
 
 ```bash
-make deps-install   # full env
-make tests          # CPU-only suite: models are faked, nothing is downloaded
-make check          # lint + format-check + tests with the 85% coverage gate (what CI runs)
-make tests-gpu      # real-model tests (needs CUDA; downloads weights)
+make deps-install   # uv sync --frozen --all-extras
+make check          # lint, format check, mypy and tests with 85% coverage (what CI runs)
+make tests-gpu      # real models; needs CUDA and downloads about 13 GB
 ```
 
-The test suite drives every CLI workflow end to end (`optimize`, `remove-background`,
-`process` + profiles, `caption-rename`, `classify`, `recommend`, `info`, the web API).
-Fakes replace the heavy models at the inference boundary (see
-[`tests/conftest.py`](tests/conftest.py)).
+| Path in `src/aforge_flow/`                                 | Content                                        |
+| ---------------------------------------------------------- | ---------------------------------------------- |
+| `cli.py`                                                   | Commands and profiles                          |
+| `config.py`                                                | Run options and their allowed values           |
+| `pipeline.py`                                              | Runs the steps, collects failures              |
+| `media.py`                                                 | File discovery and output paths                |
+| `background.py`, `optimize.py`, `naming.py`, `classify.py` | One step each                                  |
+| `models.py`                                                | Device selection, pinned revisions, Qwen2.5-VL |
 
-### CI and releases
-
-| Workflow | What it enforces |
-|----------|------------------|
-| `ci` | `uv lock --check`, ruff, black and tests with coverage ≥ 85% |
-| `security` | [bandit](https://github.com/brunohaf/action-bandit), pip-audit, gitleaks, dependency review |
-| `codeql` | CodeQL for Python, TypeScript and workflow files |
-| `reviewdog` | ruff and black comments on the PR, plus actionlint and misspell |
-| `release` | Tags `vX.Y.Z` when a PR labeled `bump:major`, `bump:minor` or `bump:patch` is merged |
-
-The package version comes from that tag (setuptools-scm). `make protect-main` applies the branch
-ruleset, which blocks a merge until every review thread is resolved and every check is green.
-
-### Project structure
-
-```text
-aforge-flow/
-├── src/aforge_flow/
-│   ├── cli.py               # `aforge` entry point (Click)
-│   ├── config.py            # Config model, enums, category → model routing
-│   ├── profiles.py          # --profile presets
-│   ├── pipeline.py          # orchestration, threading, summaries
-│   ├── processors/          # background removal, optimization, naming, classification
-│   ├── utils/               # hashing, caching, hardware detection, validation
-│   └── web/                 # FastAPI backend for the web UI
-├── web/                     # React + Vite frontend (WIP)
-├── tests/                   # pytest suite (CPU-only by default)
-├── benchmarks/              # classifier throughput / accuracy benchmark
-├── scripts/                 # Makefile helpers
-├── docs/assets/             # logo and images
-├── Makefile
-├── pyproject.toml / uv.lock
-└── .envrc                   # direnv: auto-activate .venv
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved and [SECURITY.md](SECURITY.md)
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and releases, and [SECURITY.md](SECURITY.md)
 to report vulnerabilities.
 
 ## Known issues
 
-- WebP and JPEG at `--compression lossless` are still lossy (quality 95). For pixel-exact output, use PNG.
+- An interrupted FFmpeg run can leave a partial file that the next run treats as done. Delete it or
+  use `--no-skip-existing`.
+- When the output folder is inside the input folder, a second run also processes the first run's
+  output.
+- Edge sharpening can damage translucent subjects and fine hair.
 
 ## License
 
-[MIT](LICENSE) © Bruno Fonseca
+[MIT](LICENSE) © Bruno Fonseca. Model weights have their own licenses.
